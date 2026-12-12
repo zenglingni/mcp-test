@@ -1,158 +1,100 @@
+# README.md
+```markdown
 # flomo-mcp
+Flomo MCP Server，基于 MCP（Model Context Protocol）Stdio 传输实现，供 Claude Desktop / TRAE IDE 等支持MCP的AI客户端调用。
 
-Write notes to flomo.
+> ⚠️ 重要说明：Flomo 官方仅提供 IWH Webhook **单向写入能力**，没有开放读取、搜索、删除笔记的API。
+> 本项目采用混合实现方案：
+> - `write_note`：对接真实 Flomo IWH webhook，笔记直接写入你的 Flomo 账号
+> - `search_note / read_note / delete_note`：本地内存 Mock 实现，用于协议调试、工具演示与回归测试，重启服务后Mock数据重置
 
-## Usage
+## ✨ 功能清单
+| 工具名 | 能力 | 实现方式 |
+|--------|------|----------|
+| write_note | 向Flomo新增笔记，支持标签 | 真实 IWH Webhook |
+| search_note | 根据关键词检索笔记 | 内存Mock |
+| read_note | 根据ID查看单条笔记详情 | 内存Mock |
+| delete_note | 根据ID删除笔记 | 内存Mock |
 
+## 📦 技术栈
+- TypeScript + ESM
+- @modelcontextprotocol/sdk（MCP官方SDK）
+- dotenv：从 `.env` 读取密钥配置，避免硬编码
+- Stdio JSON-RPC 传输协议（MCP标准）
+
+## 🚀 快速开始
+### 1. 前置准备
+1. 获取 Flomo IWH webhook 地址（Flomo设置 → 接入 →  incoming webhook）
+2. 安装依赖
+```bash
+npm install
+```
+
+### 2. 配置环境变量
+项目根目录新建 `.env`
+```env
+FLOMO_API_URL=https://flomoapp.com/iwh/你的IWH地址/
+```
+> `.env` 已经加入 `.gitignore`，不会把webhook密钥提交到git
+
+### 3. 编译
+```bash
+rm -rf build && npm run build
+```
+
+### 4. 本地自动回归测试（内置测试客户端）
+```bash
+node build/client.js
+```
+执行后会自动拉起MCP服务、握手、遍历调用工具，输出结果，用于验证链路是否正常。
+
+## 🧩 AI IDE 接入配置
+### TRAE / Claude Desktop mcp.json 配置
+> 注意：IDE环境**不会读取项目内的.env**，需要在env字段手动填写FLOMO_API_URL
 ```json
 {
   "mcpServers": {
     "flomo-mcp": {
-      "command": "npx",
-      "args": ["-y", "flomo-mcp"],
+      "command": "node",
+      "args": ["/绝对路径/flomo-mcp/build/index.js"],
       "env": {
-        "FLOMO_API_URL": "https://flomoapp.com/iwh/xxx/xxx/"
+        "FLOMO_API_URL": "https://flomoapp.com/iwh/你的IWH地址/"
       }
     }
   }
 }
 ```
+把路径替换成你本机仓库的真实绝对路径。
 
-把项目上传到 GitHub 是个好习惯！不过在直接敲 `git push` 之前，我们必须先做一件事：**防止把敏感信息和不需要的文件传上去**。
-
-因为我们在之前的对话里暴露过你的 flomo token，并且 Node 项目会产生大量不需要提交的文件夹。
-
-以下是保姆级的发布流程：
-
----
-
-### 第一步：配置 `.gitignore`（最重要）
-
-在项目根目录（`flomo-mcp`）下，创建一个名为 `.gitignore` 的文件，把下面内容复制进去：
-
-```text
-# 依赖目录
-node_modules/
-
-# 编译产物（一般不建议提交，由 CI/CD 或使用者自行 build）
-build/
-
-# 环境变量与敏感信息
-.env
-.env.local
-
-# macOS 系统文件
-.DS_Store
-
-# 日志
-*.log
-npm-debug.log*
-```
-
-> **安全二次确认**：检查一下你的 `src/index.ts` 和 `src/flomo.ts`，确保里面**没有硬编码**你的真实 token（目前代码里是读环境变量和参数，是安全的）。
-
----
-
-### 第二步：本地初始化 Git 并提交
-
-在你的终端（`flomo-mcp` 目录下）依次执行：
-
-```zsh
-# 1. 初始化 git 仓库
-git init
-
-# 2. 将当前分支重命名为 main（GitHub 的默认分支）
-git branch -M main
-
-# 3. 将所有文件添加到暂存区
-git add .
-
-# 4. 检查一下暂存的文件，确保没有 node_modules 和 build
-git status
-
-# 5. 提交
-git commit -m "feat: init flomo-mcp server"
-```
-
-*(注：如果你之前没有配置过 Git 的全局用户名和邮箱，这一步会报错。请先执行 `git config --global user.name "你的名字"` 和 `git config --global user.email "你的邮箱"`)*
-
----
-
-### 第三步：在 GitHub 上创建空仓库
-
-1. 登录 [GitHub](https://github.com/)。
-2. 点击右上角的 `+` 号，选择 **New repository**。
-3. 填写 `Repository name`（例如：`flomo-mcp`）。
-4. **不要**勾选 "Add a README file"、"Add .gitignore" 或 "Choose a license"（保持完全空白）。
-5. 点击 **Create repository**。
-
----
-
-### 第四步：关联远程仓库并推送
-
-创建成功后，GitHub 会给你展示一长串命令。你只需要复制 `git remote add origin ...` 和 `git push ...` 这两行，在你的终端里执行：
-
-```zsh
-# 1. 关联远程仓库（把后面的 URL 替换成你刚创建的仓库 URL）
-git remote add origin https://github.com/你的用户名/flomo-mcp.git
-
-# 2. 推送到 GitHub
-git push -u origin main
-```
-
-*(如果提示需要输入账号密码，现在 GitHub 不支持密码了，需要输入 Personal Access Token (PAT)。如果你配置了 SSH Key，把上面的 `https://` 换成 `git@` 开头的链接即可)*
-
----
-
-### 第五步（强烈建议）：写一个 README.md
-
-一个没有 README 的 MCP 项目别人是不会用的。在本地新建一个 `README.md` 文件，可以贴下面这个模板：
-
-```markdown
-# Flomo MCP Server
-
-一个基于 Model Context Protocol (MCP) 的服务器，用于将笔记写入 [flomo](https://flomoapp.com/)。
-
-## 特性
-- 支持 Markdown 格式（加粗、链接、`#标签` 等）
-- 基于官方 `@modelcontextprotocol/sdk` 开发
-
-## 使用方法
-
-### 1. 编译构建
+## 🧪 单独验证IWH接口（脱离MCP）
 ```bash
-npm install
-npm run build
+curl -X POST https://flomoapp.com/iwh/你的IWH地址/ \
+-H "Content-Type:application/json" \
+-d '{"content":"curl直接测试写入 #test"}'
+```
+返回 `code:0` 代表webhook本身可用；curl不通则是地址/网络问题，和MCP代码无关。
+
+## 📁 目录结构
+```
+flomo-mcp/
+├── src/
+│   ├── flomo.ts      # Flomo业务封装，真实写入+内存mock
+│   ├── index.ts      # MCP Server主入口，注册工具、处理调用
+│   └── client.ts     # MCP测试客户端，自动回归脚本
+├── .env              # 环境密钥（git忽略）
+├── .gitignore
+├── package.json
+└── tsconfig.json
 ```
 
-### 2. 获取 flomo Webhook 地址
-前往 flomo 扩展与 API 中心，获取专属的 `iwh` Webhook 地址（如 `https://flomoapp.com/iwh/xxx/yyy/`）。
+## 📌 约束与限制
+1. Flomo IWH 有每日写入额度限制（PRO会员100条/天）
+2. Mock的数据只存在服务内存，进程退出就丢失，无法同步你历史Flomo笔记
+3. 仅支持写入，无法拉取账号存量笔记，受限于Flomo官方接口能力
 
-### 3. 配置到 MCP 客户端 (以 Claude Desktop 为例)
-修改 `claude_desktop_config.json`：
-
-```json
-{
-  "mcpServers": {
-    "flomo": {
-      "command": "node",
-      "args": [
-        "/绝对路径/flomo-mcp/build/index.js",
-        "--flomo_api_url=https://flomoapp.com/iwh/你的token/"
-      ]
-    }
-  }
-}
+## 📝 项目亮点（简历可用）
+- 基于MCP Stdio协议开发独立工具服务，实现AI Agent与外部应用的能力扩展
+- 配置分离：使用dotenv管理密钥，支持命令行参数 > env > .env 优先级覆盖
+- 构建配套MCP测试客户端，自动完成握手、工具调用回归验证，便于CI接入
+- 混合模式设计：真实第三方webhook对接 + mock隔离，方便调试演示，不受上游接口限制
 ```
-```
-
-写好之后，再次执行：
-```zsh
-git add README.md
-git commit -m "docs: add README"
-git push
-```
-
-### 🎁 进阶建议
-1. **修改 license**：如果你想开源，建议在 GitHub 页面上点 `Add file` -> `Create new file`，输入 `LICENSE`，系统会提供 MIT 等协议的模板。
-2. **发版到 npm（可选）**：因为这个项目有 `bin` 字段，其实它可以发布到 npm 上，别人就可以直接通过 `npx flomo-mcp` 运行。在终端执行 `npm publish` 即可（前提是你登录了 npm 账号，并且包名 `flomo-mcp` 没被别人占用）。

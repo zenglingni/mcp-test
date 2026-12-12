@@ -17,7 +17,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "0.6.0"
+    "@modelcontextprotocol/sdk": "0.6.0",
+    "dotenv": "^18.0.10"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
