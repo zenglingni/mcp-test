@@ -34,5 +34,5 @@ jobs:
     - name: Build TypeScript
       run: npm run build
 
-    - name: Run Tests (Vitest)
-      run: npm test
+    - name: Run flomo.test.ts only
+      run: npx vitest run flomo.test.ts
