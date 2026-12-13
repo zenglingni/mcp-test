@@ -46,6 +46,11 @@ export class FlomoClient {
     if (!this.apiUrl) {
       throw new Error("FLOMO_API_URL(iwh完整地址) 未配置");
     }
+    // ===== MOCK分支：E2E测试专用，不走fetch =====
+    if (this.apiUrl?.includes("mock.test")) {
+    // 返回成功，controller拿到后组装 isError:false
+    return { success: true, message: "mock写入成功" };
+    }
 
     // ⚠️ 重点：IWH是完整链接，不能拼接任何额外path
     const resp = await fetch(this.apiUrl, {
