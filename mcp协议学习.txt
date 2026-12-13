@@ -1,0 +1,338 @@
+# flomo-mcp (Node.js MCP Server + Raw JSON-RPC Debug Client)
+> MCP 协议服务端，对接 flomo 笔记API；附带**无SDK原生调试客户端**，手动序列化/反序列化JSON-RPC报文，用来观察底层协议交互。适合学习 MCP、JSON-RPC 2.0、stdio通信。
+
+## ✨ 项目简介
+- **MCP Server（Node.js / TypeScript）**：实现标准 MCP `initialize`、`tools/list`、`tools/call`，提供 `write_note` 工具，调用 flomo 官方推送接口写笔记。
+- **Raw Debug Client（run.js）**：**不依赖 MCP SDK**，自己实现 JSON 序列化 `JSON.stringify`、反序列化 `JSON.parse`，基于 `child_process.spawn + stdio管道` 和服务端通信；完整打印上行、下行原始报文 + 格式化报文，用于抓包、排错、理解底层MCP协议。
+- 通信方式：MCP 标准 stdio 模式，**一行一条 JSON-RPC 报文，`\n` 分隔**。
+
+## 🧰 技术栈
+- Node.js / TypeScript
+- JSON-RPC 2.0（MCP底层协议）
+- dotenv：读取环境变量，存放 flomo 推送地址
+- stdin/stdout 管道通信（MCP标准传输层）
+
+## 📁 目录结构
+```
+flomo-mcp/
+├── index.js                 # MCP Server 主服务（编译后入口）
+├── index.ts                 # TS源码（可选）
+├── run.js                   # 原生调试客户端（重点！裸协议抓报文）
+├── .env                     # 环境变量配置
+├── package.json
+└── README.md
+```
+
+## ⚙️ 环境配置
+在项目根目录新建 `.env`
+```env
+# 从 flomo 网页端「API接入」复制你的专属推送地址
+FLOMO_API_URL=https://flomoapp.com/iwh/xxx/xxxx
+```
+安装依赖
+```bash
+npm install dotenv
+```
+
+## 🚀 运行调试（核心用法）
+```bash
+node run.js
+```
+### run.js 做了什么
+1. `spawn` 拉起 `node index.js` MCP服务子进程
+2. 自动执行 MCP 完整握手流程：
+   1. `initialize` 初始化协商
+   2. 发送通知 `notifications/initialized`（无id，不需要响应）
+   3. `tools/list` 获取服务注册的工具列表
+   4. `tools/call` 调用 `write_note`，向flomo写入笔记
+3. **全程打印报文日志**：原始一行报文 + 美化格式化JSON，方便观察协议
+
+### 日志示例
+```
+【→ 发送报文】 {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"write_note","arguments":{"content":"raw client测试"}}}
+【← 收到服务端原始报文】 {"jsonrpc":"2.0","id":3,"result": {...}}
+【← 收到服务端格式化报文】 {
+  "jsonrpc": "2.0",
+  "id": 3,
+  "result": { ... }
+}
+```
+
+## 📖 协议知识点（本项目学习重点）
+1. **JSON-RPC 2.0**
+   - Request：带 `id`，服务必须返回对应id的响应（`result` / `error` 二选一）
+   - Notification（通知）：不带 `id`，服务不需要回复（`notifications/initialized`）
+2. `JSON.stringify`：JS对象 → JSON字符串，用于发送报文
+3. `JSON.parse`：JSON字符串 → JS对象，解析收到的报文
+4. MCP stdio 规则：**单条JSON独占一行，换行 `\n` 作为消息分隔符**
+5. ⚠️ Server 调试日志必须输出到 `stderr`（`console.error`）；`console.log` 会污染 stdout，破坏协议报文！
+
+## ❌ 常见报错
+1. `-32603` 内部错误：大多是业务问题，如缺少 `.env`、`FLOMO_API_URL` 配置错误
+2. JSON parse 失败：输出报文不是单行合法JSON，大概率服务端误用 `console.log`
+3. Promise 异常：服务返回 `error` 字段，客户端 `reject` 捕获
+
+## 📌 对比：SDK版本 vs Raw 裸客户端
+- SDK版本：内部封装行读取、序列化、id映射、异常处理，业务开发用
+- 本项目 `run.js`：**裸协议、无封装**，适合学习MCP原理、trace报文、定位协议层bug
+
+## 📜 License
+MIT
+
+如果你想要，我可以再给你加一段**报文日志截图说明、和Claude Desktop接入这个MCP服务的配置片段**。
+
+
+测试结果：
+((.venv) ) (base) zengzini@zengzinideMacBook-Air flomo-mcp % node run.js
+===== 1. initialize 握手阶段 =====
+
+【→ 发送报文】 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"0.1.0","capabilities":{},"clientInfo":{"name":"raw-client","version":"1.0.0"}}}
+◇ injected env (3) from .env
+
+【← 收到服务端原始报文】 {"result":{"protocolVersion":"2024-11-05","capabilities":{"tools":{}},"serverInfo":{"name":"flomo-mcp","version":"0.1.0"}},"jsonrpc":"2.0","id":1}
+
+【← 收到服务端格式化报文】 {
+  "result": {
+    "protocolVersion": "2024-11-05",
+    "capabilities": {
+      "tools": {}
+    },
+    "serverInfo": {
+      "name": "flomo-mcp",
+      "version": "0.1.0"
+    }
+  },
+  "jsonrpc": "2.0",
+  "id": 1
+}
+    message id： 1
+    result字段值： {
+  protocolVersion: '2024-11-05',
+  capabilities: { tools: {} },
+  serverInfo: { name: 'flomo-mcp', version: '0.1.0' }
+}
+    error字段值： undefined
+initialize 返回结果(紧凑)： {"protocolVersion":"2024-11-05","capabilities":{"tools":{}},"serverInfo":{"name":"flomo-mcp","version":"0.1.0"}}
+initialize 返回结果(格式化)： {
+  "protocolVersion": "2024-11-05",
+  "capabilities": {
+    "tools": {}
+  },
+  "serverInfo": {
+    "name": "flomo-mcp",
+    "version": "0.1.0"
+  }
+}
+
+【→ 发送initialized通知】 {"jsonrpc":"2.0","method":"notifications/initialized","params":{}}
+
+===== 2. tools/list 获取全部工具列表 =====
+
+【→ 发送报文】 {"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}
+
+【← 收到服务端原始报文】 {"result":{"tools":[{"name":"write_note","description":"Write note to flomo（调用真实flomo iwh webhook）","inputSchema":{"type":"object","properties":{"content":{"type":"string","description":"Text content of the note"}},"required":["content"]}},{"name":"search_note","description":"Search notes in flomo by keyword（本地内存模拟）","inputSchema":{"type":"object","properties":{"keyword":{"type":"string","description":"Keyword to search"}},"required":["keyword"]}},{"name":"read_note","description":"Read a specific note from flomo by its ID（本地内存模拟）","inputSchema":{"type":"object","properties":{"id":{"type":"number","description":"The unique ID of the note"}},"required":["id"]}},{"name":"delete_note","description":"Delete a note in flomo by its ID（本地内存模拟）","inputSchema":{"type":"object","properties":{"id":{"type":"number","description":"The unique ID of the note"}},"required":["id"]}}]},"jsonrpc":"2.0","id":2}
+
+【← 收到服务端格式化报文】 {
+  "result": {
+    "tools": [
+      {
+        "name": "write_note",
+        "description": "Write note to flomo（调用真实flomo iwh webhook）",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "content": {
+              "type": "string",
+              "description": "Text content of the note"
+            }
+          },
+          "required": [
+            "content"
+          ]
+        }
+      },
+      {
+        "name": "search_note",
+        "description": "Search notes in flomo by keyword（本地内存模拟）",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "keyword": {
+              "type": "string",
+              "description": "Keyword to search"
+            }
+          },
+          "required": [
+            "keyword"
+          ]
+        }
+      },
+      {
+        "name": "read_note",
+        "description": "Read a specific note from flomo by its ID（本地内存模拟）",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "number",
+              "description": "The unique ID of the note"
+            }
+          },
+          "required": [
+            "id"
+          ]
+        }
+      },
+      {
+        "name": "delete_note",
+        "description": "Delete a note in flomo by its ID（本地内存模拟）",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "number",
+              "description": "The unique ID of the note"
+            }
+          },
+          "required": [
+            "id"
+          ]
+        }
+      }
+    ]
+  },
+  "jsonrpc": "2.0",
+  "id": 2
+}
+    message id： 2
+    result字段值： {
+  tools: [
+    {
+      name: 'write_note',
+      description: 'Write note to flomo（调用真实flomo iwh webhook）',
+      inputSchema: [Object]
+    },
+    {
+      name: 'search_note',
+      description: 'Search notes in flomo by keyword（本地内存模拟）',
+      inputSchema: [Object]
+    },
+    {
+      name: 'read_note',
+      description: 'Read a specific note from flomo by its ID（本地内存模拟）',
+      inputSchema: [Object]
+    },
+    {
+      name: 'delete_note',
+      description: 'Delete a note in flomo by its ID（本地内存模拟）',
+      inputSchema: [Object]
+    }
+  ]
+}
+    error字段值： undefined
+tools/list 返回： {
+  "tools": [
+    {
+      "name": "write_note",
+      "description": "Write note to flomo（调用真实flomo iwh webhook）",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string",
+            "description": "Text content of the note"
+          }
+        },
+        "required": [
+          "content"
+        ]
+      }
+    },
+    {
+      "name": "search_note",
+      "description": "Search notes in flomo by keyword（本地内存模拟）",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "keyword": {
+            "type": "string",
+            "description": "Keyword to search"
+          }
+        },
+        "required": [
+          "keyword"
+        ]
+      }
+    },
+    {
+      "name": "read_note",
+      "description": "Read a specific note from flomo by its ID（本地内存模拟）",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number",
+            "description": "The unique ID of the note"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "delete_note",
+      "description": "Delete a note in flomo by its ID（本地内存模拟）",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number",
+            "description": "The unique ID of the note"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    }
+  ]
+}
+
+===== 3. tools/call 调用 write_note 工具 =====
+
+【→ 发送报文】 {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"write_note","arguments":{"content":"raw client 单进程版本测试"}}}
+
+【← 收到服务端原始报文】 {"result":{"content":[{"type":"text","text":"Write success: {\"success\":true,\"message\":\"笔记提交到flomo成功\",\"rawResponse\":\"{\\\"code\\\":0,\\\"message\\\":\\\"\\\\u5df2\\\\u8bb0\\\\u5f55\\\",\\\"memo\\\":{\\\"creator_id\\\":3026241,\\\"source\\\":\\\"incoming_webhook\\\",\\\"memo_from\\\":\\\"api\\\",\\\"content\\\":\\\"<p>raw client \\\\u5355\\\\u8fdb\\\\u7a0b\\\\u7248\\\\u672c\\\\u6d4b\\\\u8bd5<\\\\/p>\\\",\\\"tags\\\":[],\\\"updated_at\\\":\\\"2026-12-13 12:06:32\\\",\\\"created_at\\\":\\\"2026-12-13 12:06:32\\\",\\\"linked_memos\\\":[],\\\"linked_count\\\":0,\\\"slug\\\":\\\"MjcwMDU3NzE5\\\"}}\"}"}]},"jsonrpc":"2.0","id":3}
+
+【← 收到服务端格式化报文】 {
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Write success: {\"success\":true,\"message\":\"笔记提交到flomo成功\",\"rawResponse\":\"{\\\"code\\\":0,\\\"message\\\":\\\"\\\\u5df2\\\\u8bb0\\\\u5f55\\\",\\\"memo\\\":{\\\"creator_id\\\":3026241,\\\"source\\\":\\\"incoming_webhook\\\",\\\"memo_from\\\":\\\"api\\\",\\\"content\\\":\\\"<p>raw client \\\\u5355\\\\u8fdb\\\\u7a0b\\\\u7248\\\\u672c\\\\u6d4b\\\\u8bd5<\\\\/p>\\\",\\\"tags\\\":[],\\\"updated_at\\\":\\\"2026-12-13 12:06:32\\\",\\\"created_at\\\":\\\"2026-12-13 12:06:32\\\",\\\"linked_memos\\\":[],\\\"linked_count\\\":0,\\\"slug\\\":\\\"MjcwMDU3NzE5\\\"}}\"}"
+      }
+    ]
+  },
+  "jsonrpc": "2.0",
+  "id": 3
+}
+    message id： 3
+    result字段值： {
+  content: [
+    {
+      type: 'text',
+      text: 'Write success: {"success":true,"message":"笔记提交到flomo成功","rawResponse":"{\\"code\\":0,\\"message\\":\\"\\\\u5df2\\\\u8bb0\\\\u5f55\\",\\"memo\\":{\\"creator_id\\":3026241,\\"source\\":\\"incoming_webhook\\",\\"memo_from\\":\\"api\\",\\"content\\":\\"<p>raw client \\\\u5355\\\\u8fdb\\\\u7a0b\\\\u7248\\\\u672c\\\\u6d4b\\\\u8bd5<\\\\/p>\\",\\"tags\\":[],\\"updated_at\\":\\"2026-12-13 12:06:32\\",\\"created_at\\":\\"2026-12-13 12:06:32\\",\\"linked_memos\\":[],\\"linked_count\\":0,\\"slug\\":\\"MjcwMDU3NzE5\\"}}"}'
+    }
+  ]
+}
+    error字段值： undefined
+call write_note 返回： {
+  "content": [
+    {
+      "type": "text",
+      "text": "Write success: {\"success\":true,\"message\":\"笔记提交到flomo成功\",\"rawResponse\":\"{\\\"code\\\":0,\\\"message\\\":\\\"\\\\u5df2\\\\u8bb0\\\\u5f55\\\",\\\"memo\\\":{\\\"creator_id\\\":3026241,\\\"source\\\":\\\"incoming_webhook\\\",\\\"memo_from\\\":\\\"api\\\",\\\"content\\\":\\\"<p>raw client \\\\u5355\\\\u8fdb\\\\u7a0b\\\\u7248\\\\u672c\\\\u6d4b\\\\u8bd5<\\\\/p>\\\",\\\"tags\\\":[],\\\"updated_at\\\":\\\"2026-12-13 12:06:32\\\",\\\"created_at\\\":\\\"2026-12-13 12:06:32\\\",\\\"linked_memos\\\":[],\\\"linked_count\\\":0,\\\"slug\\\":\\\"MjcwMDU3NzE5\\\"}}\"}"
+    }
+  ]
+}
+
