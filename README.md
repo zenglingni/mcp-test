@@ -48,6 +48,49 @@ node build/client.js
 ```
 执行后会自动拉起MCP服务、握手、遍历调用工具，输出结果，用于验证链路是否正常。
 
+测试结果：
+((.venv) ) (base) zengzini@zengzinideMacBook-Air flomo-mcp % node build/client.js
+◇ injected env (3) from .env
+◇ injected env (0) from .env
+✅ MCP Client connected
+
+📋 Available tools:
+- write_note: Write note to flomo（调用真实flomo iwh webhook）
+- search_note: Search notes in flomo by keyword（本地内存模拟）
+- read_note: Read a specific note from flomo by its ID（本地内存模拟）
+- delete_note: Delete a note in flomo by its ID（本地内存模拟）
+
+🔧 call write_note
+✅ write result: {
+  content: [
+    {
+      type: 'text',
+      text: 'Write success: {"success":true,"message":"笔记提交到flomo成功","rawResponse":"{\\"code\\":0,\\"message\\":\\"\\\\u5df2\\\\u8bb0\\\\u5f55\\",\\"memo\\":{\\"creator_id\\":3026241,\\"source\\":\\"incoming_webhook\\",\\"memo_from\\":\\"api\\",\\"content\\":\\"<p>TS flomo-mcp test note\\\\uff0c\\\\u4ece.env\\\\u8bfb\\\\u53d6\\\\u914d\\\\u7f6e #MCP #dotenv<\\\\/p>\\",\\"tags\\":[\\"MCP\\",\\"dotenv\\"],\\"updated_at\\":\\"2026-12-13 10:02:16\\",\\"created_at\\":\\"2026-12-13 10:02:16\\",\\"linked_memos\\":[],\\"linked_count\\":0,\\"slug\\":\\"MjcwMDQyNjU2\\"}}"}'
+    }
+  ]
+}
+
+🔧 call search_note
+✅ search result: {
+  content: [
+    {
+      type: 'text',
+      text: 'Found 1 notes for "MCP":\n' +
+        '[\n' +
+        '  {\n' +
+        '    "id": 1,\n' +
+        '    "content": "今天学习了 MCP 协议 #AI",\n' +
+        '    "tag": "AI",\n' +
+        '    "created_at": "2026-12-11 10:00:00"\n' +
+        '  }\n' +
+        ']'
+    }
+  ]
+}
+
+🔌 transport closed
+((.venv) ) (base) zengzini@zengzinideMacBook-Air flomo-mcp % 
+
 ## 🧩 AI IDE 接入配置
 ### TRAE / Claude Desktop mcp.json 配置
 > 注意：IDE环境**不会读取项目内的.env**，需要在env字段手动填写FLOMO_API_URL
